@@ -652,17 +652,16 @@
       },
       "capabilities": {
         "network": [
-          "api.twitterapi.io",
           "api.x.ai"
         ]
       },
       "files": [
         {
           "path": "SKILL.md",
-          "hash": "5c68a90ef5bb49854abba2cf82f0b80aeb916c75c04c1dd2f7c63a4a8b90837c"
+          "hash": "70c6636ac8e2e3f02d84f4e35a3c7d1d79ac074a92751460944fe90efc5ad981"
         }
       ],
-      "contentHash": "sha256-cafaef3ee06f438fc368cec6877f706c80ae4c00dcd5fda869ca3a8842f01f67",
+      "contentHash": "sha256-3c2f6ca3548135d45c644899276442a550f03fbbe154cc5e50f35dc8eaf0d521",
       "discoveredFrom": "skills/mention-radar/SKILL.md"
     },
     {
@@ -2030,17 +2029,16 @@
       },
       "capabilities": {
         "network": [
-          "api.twitterapi.io",
           "api.x.ai"
         ]
       },
       "files": [
         {
           "path": "SKILL.md",
-          "hash": "8c2da202f3834d2f4c2f59b011eca2b62ba845b773ad46d7791b4e60d44c1f61"
+          "hash": "3b5ed6180f3a2d6565763acc1c93eabfb2540dc446fda0da93d416abfab9c18a"
         }
       ],
-      "contentHash": "sha256-45e5de4a888a1247afdd6b1fa4b49915c04ba946c1d071b70e3a96266dc22ca7",
+      "contentHash": "sha256-e24cd5d89e0a2734a3ec97d94f76af28808092a2fe03343ef442bb3d0ab05865",
       "discoveredFrom": "skills/reply-maker/SKILL.md"
     },
     {
@@ -3157,7 +3155,6 @@
       },
       "capabilities": {
         "network": [
-          "api.twitterapi.io",
           "api.x.ai",
           "x.com"
         ]
@@ -3165,10 +3162,10 @@
       "files": [
         {
           "path": "SKILL.md",
-          "hash": "876ec51630fda088a808b8072ec270cd2360a8ef77fca8bbb2863da62ee1b4bf"
+          "hash": "559dc0d4e8b99a6b80cc87d6d384c6052523fe578f49084ac37d0fc594d5d242"
         }
       ],
-      "contentHash": "sha256-62ad7dcb2f09cfcc7ac0ff97be289a9080df97e6dfd91b884df42871c1be7abd",
+      "contentHash": "sha256-c7111d31ac635e7cf7017acbbf51e52cc605880771af0f849c412b842cff06bf",
       "discoveredFrom": "skills/shiplog/SKILL.md"
     },
     {
@@ -3243,7 +3240,6 @@
       },
       "capabilities": {
         "network": [
-          "api.twitterapi.io",
           "api.x.ai",
           "x.com"
         ]
@@ -3251,10 +3247,10 @@
       "files": [
         {
           "path": "SKILL.md",
-          "hash": "d4776892eed1cc6a01ff24dd21887bb4ea9972bee396776bf6ac5944ad94489f"
+          "hash": "aca5bf833e264eb450bd7cd67d612e19dbb5850be33e56bd48c26b29569b1b94"
         }
       ],
-      "contentHash": "sha256-3172d6f25427fefd61c06d2d4b38dc27c92c3f09bd85cccda17c96427e8781df",
+      "contentHash": "sha256-af3d70060d0499f757bb2c426a71fb4361b43df7182f7ecabe6ce109409ba520",
       "discoveredFrom": "skills/write-tweet/SKILL.md"
     },
     {
@@ -3491,7 +3487,6 @@
       },
       "capabilities": {
         "network": [
-          "api.twitterapi.io",
           "api.x.ai",
           "x.com"
         ]
@@ -3499,10 +3494,10 @@
       "files": [
         {
           "path": "SKILL.md",
-          "hash": "1d5afacf36f217ea67b63a7c72d80a36e4069326d11434e4b41ca9c7e2803a48"
+          "hash": "1e086e2965d8879b8df9e141a35624b8d1b581cd727c92802679f2984080ef1d"
         }
       ],
-      "contentHash": "sha256-392810dfb9d534825cc01f5338ac26cbd2cbba933ce3addb8b8446df0ee80469",
+      "contentHash": "sha256-bc27b7a7dd316c83d1d2754d3019f204733a597d63eacc425b7db1f2b73d3266",
       "discoveredFrom": "skills/fetch-tweets/SKILL.md"
     },
     {
