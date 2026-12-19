@@ -15,6 +15,14 @@ from or pin to; the template keeps serving the latest `main` to new forks.
 
 - **Eleventh harness: Qwen Code CLI (`qwen`).** The `qwen` harness runs `@qwen-code/qwen-code` (pinned 0.30.2) headless (`qwen --auth-type openai -o json`, prompt on stdin) on a Qwen Token Plan key, `QWEN_API_KEY` (`./diel-cloud auth --harness qwen --key <key>`). The adapter maps the key into the CLI's OpenAI-compatible env only for the run, points `OPENAI_BASE_URL` at the Alibaba Cloud Model Studio Token Plan endpoint (Singapore by default, `QWEN_BASE_URL` for another region), and defaults to `qwen3.7-plus`. Token usage (input, output, cache read) comes from the CLI's JSON `result` message; no USD cost. `is_error` results fail the run. No OpenRouter fallback, like cursor and droid. (#1445)
 
+### Changed
+
+- **X skills read X only through xAI Grok `x_search`.** twitterapi.io shut down on 2026-12-19 (every call returns HTTP 410 `service_discontinued`). `fetch-tweets`, `mention-radar`, `reply-maker`, `shiplog` and `write-tweet` drop their twitterapi.io path; their Grok `x_search` path is now the only X source and `requires:` lists `XAI_API_KEY` instead of `TWITTER_API_KEY`. The same rules stay: only posts Grok actually returned, real permalinks, and a skip with the true reason on failure (WebSearch/WebFetch remain the last resort).
+
+### Removed
+
+- **`fetch-tweets` idle pre-check.** `scripts/fetch_tweets_idle.py` asked twitterapi.io whether tracked accounts posted, to skip quiet runs. With no free X source left it is removed, with its test and the `fetch-tweets` branch of the Idle gate step; `memory-flush` keeps its gate.
+
 ## [0.2.0] - 2026-12-14
 
 ### Changed
