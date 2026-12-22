@@ -209,6 +209,13 @@ test('validateChainWhen: rejects malformed and non-integer ordering', () => {
   assert.equal(validateChainWhen(''), false);
 });
 
+test('validateSchedule: names must be range endpoints or list items', () => {
+  for (const bad of ['0 9 * JAN0 *', '0 9 * * SUNMON', '0 9 * * */MON', '0 9 * * MON-FRI,']) {
+    assert.ok(validateSchedule(bad), bad);
+  }
+  assert.equal(validateSchedule('0 9 * 9-NOV MON,WED-FRI/2'), null);
+});
+
 test('validateSchedule: accepts cron forms scripts/cron-due.sh can fire', () => {
   for (const ok of [
     'workflow_dispatch', 'reactive', '0 8 * * *', '*/30 * * * *', '15 6,14,18 * * *',
