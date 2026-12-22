@@ -168,6 +168,24 @@ test('collectReactiveRefs: ignores commented-out example rows', () => {
   assert.equal(r.conditions.length, 0);
 });
 
+test('collectReactiveRefs: checks every rule on a line and unquoted block conditions', () => {
+  const r = collectReactiveRefs(reactiveBlock(
+`  fixer: { trigger: [{ on: "first", when: "last_status = failed" }, { on: 'second', when: 'success_rate < 80' }] }
+  notifier:
+    trigger:
+      - on: third
+        when: consecutive_failures >= 3 and last_status = success # unsupported
+      - { on: fourth, when: "" }`));
+  assert.deepEqual(r.sources.map((s) => s.name), ['first', 'second', 'third', 'fourth']);
+  assert.deepEqual(r.conditions.map((c) => [c.lineNum, validateWhen(c.when)]),
+    [[2, true], [2, false], [6, false], [7, false]]);
+});
+
+test('validateWhen: success_rate is a fraction', () => {
+  for (const value of ['0', '0.01', '1', '1.000']) assert.equal(validateWhen('success_rate >= ' + value), true);
+  for (const value of ['80', '1.001', '0.1.2', '00.2']) assert.equal(validateWhen('success_rate < ' + value), false);
+});
+
 test('validateWhen: accepts the three documented condition forms', () => {
   assert.equal(validateWhen('consecutive_failures >= 3'), true);
   assert.equal(validateWhen('last_status = success'), true);

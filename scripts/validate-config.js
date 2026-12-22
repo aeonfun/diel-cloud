@@ -350,7 +350,7 @@ function validateWhen(when) {
   const w = String(when).trim();
   return /^consecutive_failures\s*>=\s*\d+$/.test(w)
     || /^last_status\s*=\s*[a-z]+$/.test(w)
-    || /^success_rate\s*(<=|>=|<|>)\s*[0-9]+(\.[0-9]+)?$/.test(w);
+    || /^success_rate\s*(<=|>=|<|>)\s*(0(\.[0-9]+)?|1(\.0+)?)$/.test(w);
 }
 
 // Pure: returns { targets, sources, conditions }, each an array of {name/when, lineNum}.
@@ -367,8 +367,17 @@ function collectReactiveRefs(lines) {
     // flow map (`repair: { trigger: [...] }`); `trigger:` is deeper-indented and
     // the `- { on:, when: }` rows carry no bare 2-space key.
     if ((m = line.match(/^ {2}([a-z][a-z0-9-]+):\s*(\{.*)?$/))) targets.push({ name: m[1], lineNum: i + 1 });
-    if ((m = line.match(/\bon:\s*"?([a-zA-Z0-9_*-]+)"?/))) sources.push({ name: m[1], lineNum: i + 1 });
-    if ((m = line.match(/\bwhen:\s*"([^"]+)"/))) conditions.push({ when: m[1], lineNum: i + 1 });
+    // A trigger list can contain several { on, when } pairs on one line.
+    // Only treat a colon outside quotes as a mapping separator.
+    walkFlow(line, (c, pos) => {
+      if (c !== ':') return;
+      const key = line.slice(0, pos).match(/(?:^\s*(?:-\s+)?|[{,]\s*)(on|when)\s*$/);
+      if (!key) return;
+      const value = line.slice(pos + 1).trimStart().match(/^(?:"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,}\]]*)/);
+      const scalar = unquote(value[0]);
+      if (key[1] === 'on') sources.push({ name: scalar, lineNum: i + 1 });
+      else conditions.push({ when: scalar, lineNum: i + 1 });
+    });
   }
   return { targets, sources, conditions };
 }
@@ -391,7 +400,7 @@ function checkReactiveRefs(lines) {
   }
   for (const c of conditions) {
     if (!validateWhen(c.when)) {
-      problems.push('FAIL: ' + CONFIG_NAME + ' reactive when: "' + c.when + '" (line ' + c.lineNum + ') is not a condition reactive_when.sh can evaluate (consecutive_failures >= N | last_status = <v> | success_rate <op> X)');
+      problems.push('FAIL: ' + CONFIG_NAME + ' reactive when: "' + c.when + '" (line ' + c.lineNum + ') is not a condition reactive_when.sh can evaluate (consecutive_failures >= N | last_status = <v> | success_rate <op> X with X between 0 and 1)');
     }
   }
 
