@@ -483,12 +483,10 @@ function validateSchedule(sched) {
 function collectSchedules(lines) {
   const found = [];
   for (const header of ['skills', 'chains']) {
-    for (const [i, raw] of blockLines(lines, header)) {
-      if (/^\s*#/.test(raw)) continue;
-      const m = raw.match(/\bschedule:\s*(?:"([^"]*)"|'([^']*)'|([^,}#]+))/);
-      if (!m) continue;
-      const v = (m[1] ?? m[2] ?? m[3] ?? '').trim();
-      found.push({ schedule: v, lineNum: i + 1 });
+    for (const entry of collectEntries(lines, header)) {
+      for (const { key, value, lineNum } of entry.keys) {
+        if (key === 'schedule') found.push({ schedule: value.trim(), lineNum });
+      }
     }
   }
   return found;
@@ -585,17 +583,21 @@ function flowItems(text) {
   return items;
 }
 
-// Pure: every entry of the skills: block as { name, lineNum, keys: [{ key, value,
+function collectSkillEntries(lines) {
+  return collectEntries(lines, 'skills');
+}
+
+// Pure: every entry of a skills: or chains: block as { name, lineNum, keys: [{ key, value,
 // lineNum }] }. Handles the three shapes skill_entry.sh reads: a one-line flow
 // map, a flow map spread over several lines, and an indented block map.
-function collectSkillEntries(lines) {
-  const rows = [...blockLines(lines, 'skills')];
+function collectEntries(lines, header) {
+  const rows = [...blockLines(lines, header)];
   const entries = [];
   for (let r = 0; r < rows.length; r++) {
     const [i, raw] = rows[r];
-    const head = raw.match(/^ {2}([A-Za-z0-9_-]+):\s*(.*)$/);
+    const head = raw.match(/^ {2}("[^"]+"|'[^']+'|[A-Za-z0-9_.-]+):\s*(.*)$/);
     if (!head) continue;
-    const entry = { name: head[1], lineNum: i + 1, keys: [] };
+    const entry = { name: unquote(head[1]), lineNum: i + 1, keys: [] };
     entries.push(entry);
 
     const body = [{ text: stripYamlComment(head[2]).trim(), lineNum: i + 1 }];
@@ -615,8 +617,9 @@ function collectSkillEntries(lines) {
       for (; k < rows.length && depth > 0; k++) {
         const [j, l] = rows[k];
         if (/^\s*(#|$)/.test(l)) continue;
-        body.push({ text: stripYamlComment(l).trimEnd(), lineNum: j + 1 });
-        depth += flowDepth(l);
+        const text = stripYamlComment(l).trimEnd();
+        body.push({ text, lineNum: j + 1 });
+        depth += flowDepth(text);
       }
     }
 
