@@ -86,6 +86,10 @@ mkdir -p .github/workflows; : > ".github/workflows/$WFN"
 cp -R "$REPO/scripts/lib" scripts/
 cat > "$CFGNAME" <<'EOF'
 skills:
+  final-report: { enabled: true, schedule: "0 6 * * *" }
+  cycle-a: { enabled: true, schedule: "0 6 * * *" }
+  cycle-b: { enabled: true, schedule: "0 6 * * *" }
+  not-due: { enabled: true, schedule: "workflow_dispatch" }
   digest: { enabled: true, schedule: "0 6 * * *" }
   after-solo: { enabled: true, schedule: "0 6 * * *" }
   solo: { enabled: true, schedule: "0 6 * * *" }
@@ -126,6 +130,10 @@ channels:
   jsonrender:
     enabled: true
 EOF
+mkdir -p skills/{final-report,cycle-a,cycle-b}
+printf -- '---\ndepends_on: ["after-solo", not-due]\n---\n' > skills/final-report/SKILL.md
+printf -- '---\ndepends_on: [cycle-b]\n---\n' > skills/cycle-a/SKILL.md
+printf -- '---\ndepends_on: [cycle-a]\n---\n' > skills/cycle-b/SKILL.md
 # after-solo is listed before solo but depends on it. Its SKILL.md has CRLF line
 # endings and a comment inside metadata:, which the depends_on reader must read
 # through, so solo is still dispatched first.
@@ -183,6 +191,14 @@ AFTER_AT=$(grep -nxF "workflow run $WFN -f skill=after-solo -f trigger=cron" "$T
 [ -n "$SOLO_AT" ] && [ -n "$AFTER_AT" ] && [ "$SOLO_AT" -lt "$AFTER_AT" ] \
   && ok "depends_on read from a CRLF SKILL.md: dependent dispatched after its dependency" \
   || bad "after-solo not ordered after solo: $(cat "$TMP/gh.log")"
+FINAL_AT=$(grep -nxF "workflow run $WFN -f skill=final-report -f trigger=cron" "$TMP/gh.log" | cut -d: -f1)
+[ -n "$FINAL_AT" ] && [ -n "$AFTER_AT" ] && [ "$AFTER_AT" -lt "$FINAL_AT" ] \
+  && ok "nested dependency dispatched before final report" || bad "wrong nested order: $(cat "$TMP/gh.log")"
+grep -q 'skill=not-due ' "$TMP/gh.log" && bad "dependency forced an unscheduled run" || ok "dependencies never add runs"
+grep -q '::warning::.*cycle-a.*cycle-b' "$TMP/tick.out" && ok "cycle reported" || bad "missing cycle warning"
+for cyclic in cycle-a cycle-b; do
+  [ "$(grep -c "skill=$cyclic " "$TMP/gh.log")" = 1 ] && ok "$cyclic dispatched once" || bad "$cyclic missing or duplicated"
+done
 grep -qE 'skill=(dev-loop|morning|jsonrender|feature)( |$)' "$TMP/gh.log" && bad "non-skill key dispatched as a skill" || ok "chain/channel keys never dispatched as skills"
 grep -q 'skill=skill-repair' "$TMP/gh.log" && bad "disabled reactive handler dispatched" || ok "reactive handler with enabled: false not dispatched"
 dispatched "workflow run $WFN -f skill=fixer -f var=broken-b -f trigger=cron" && ok "wildcard handler rotated to broken-b" \
