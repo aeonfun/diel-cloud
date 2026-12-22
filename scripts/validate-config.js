@@ -282,22 +282,48 @@ function skillExists(name, skillsDir = SKILLS_DIR, aliases = ALIASES) {
 
 function collectChainRefs(lines) {
   const refs = [];
-  const push = (name, lineNum) => {
-    const n = String(name).trim().replace(/["']/g, '');
-    if (n) refs.push({ name: n, lineNum });
-  };
+  let list = null;
   for (const [i, raw] of blockLines(lines, 'chains')) {
-    if (/^\s*#/.test(raw)) continue; // skip comments (the documented example is commented out)
-    let m;
-    if ((m = raw.match(/parallel:\s*\[([^\]]*)\]/))) {
-      m[1].split(',').forEach((s) => push(s, i + 1));
+    const line = stripYamlComment(raw).trimEnd();
+    if (!line) continue;
+    const push = (value, key) => {
+      const name = unquote(value);
+      if (name) refs.push({ name, lineNum: i + 1, dispatches: key !== 'consume' });
+    };
+    // A flow list may span lines. Skill names cannot contain commas or
+    // brackets, so each member keeps the line where it was written.
+    const readList = (text, key) => {
+      const close = text.indexOf(']');
+      const items = close < 0 ? text : text.slice(0, close);
+      items.split(',').forEach((item) => push(item, key));
+      list = close < 0 ? { key, flow: true } : null;
+    };
+    if (list && list.flow) {
+      readList(line, list.key);
+      if (list) continue;
+    } else if (list) {
+      const item = line.match(/^(\s*)-\s+(.+)$/);
+      if (item && item[1].length >= list.indent && !item[2].includes(':')) {
+        push(item[2], list.key);
+        continue;
+      }
+      list = null;
     }
-    if ((m = raw.match(/consume:\s*\[([^\]]*)\]/))) {
-      m[1].split(',').forEach((s) => push(s, i + 1));
-    }
-    if ((m = raw.match(/(?:^|[\s-])skill:\s*["']?([a-z0-9-]+)/))) {
-      push(m[1], i + 1);
-    }
+
+    // Skip quoted variable text, which can itself mention "skill: ...".
+    walkFlow(line, (c, pos) => {
+      if (c !== ':') return;
+      const key = line.slice(0, pos).match(/(?:^\s{3,}(?:-\s+)?|[{,]\s*)(skill|parallel|consume)\s*$/);
+      if (!key) return;
+      const rest = line.slice(pos + 1).trimStart();
+      if (key[1] === 'skill') {
+        push(rest.split(/[,}]/, 1)[0], key[1]);
+      } else if (rest.startsWith('[')) {
+        readList(rest.slice(1), key[1]);
+      } else if (!rest) {
+        list = { key: key[1], indent: line.lastIndexOf(key[1], pos) };
+      }
+    });
   }
   return refs;
 }
@@ -679,7 +705,7 @@ function analyzeSkillKeys(lines) {
   const problems = [];
   const dispatched = new Set([
     ...collectReactiveRefs(lines).targets.map((t) => t.name),
-    ...collectChainRefs(lines).map((r) => r.name),
+    ...collectChainRefs(lines).filter((r) => r.dispatches).map((r) => r.name),
   ]);
   for (const entry of collectSkillEntries(lines)) {
     for (const { key, lineNum } of entry.keys) {

@@ -340,6 +340,62 @@ chains:
   assert.deepEqual(analyzeSkillKeys(lines), []);
 });
 
+test('a consumed input still needs its own trigger', () => {
+  const lines = `skills:
+  digest: { enabled: true }
+  report: { enabled: true }
+chains:
+  morning:
+    steps:
+      - { skill: report, consume: [digest] }`.split('\n');
+  const errors = analyzeSkillKeys(lines);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /"digest".*has no schedule/);
+});
+
+test('parallel steps dispatch every member and ignore comments and variable text', () => {
+  const lines = `skills:
+  first: { enabled: true }
+  second: { enabled: true }
+  third: { enabled: true }
+  fourth: { enabled: true }
+  absent: { enabled: true }
+chains:
+  morning:
+    steps:
+      - parallel:
+          - "first"
+          # another producer
+          - second
+      - { parallel: [third,
+                     'fourth'] }
+      - { skill: report, var: "use skill: absent" } # parallel: [absent]`.split('\n');
+  const errors = analyzeSkillKeys(lines);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /"absent".*has no schedule/);
+});
+
+test('the validator checks multiline consumed inputs and reports their own line', () => {
+  const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vc-refs-'));
+  try {
+    const filename = path.join(root, 'diel-cloud.yml');
+    fs.writeFileSync(filename, `chains:
+  morning:
+    steps:
+      - skill: feature
+        consume:
+          - missing-input
+      - parallel: [feature,
+                   missing-producer]`);
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'validate-config.js'), filename], { encoding: 'utf8' });
+    assert.equal(r.status, 1);
+    assert.match(r.stdout + r.stderr, /"missing-input" \(line 6\)/);
+    assert.match(r.stdout + r.stderr, /"missing-producer" \(line 8\)/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('PASS: a quoted chain step, a commented reactive target and a flow-form target all count as triggers', () => {
   const lines = `skills:
   feature: { enabled: true }
