@@ -96,6 +96,8 @@ skills:
   after-solo: { enabled: true, schedule: "0 6 * * *" }
   solo: { enabled: true, schedule: "0 6 * * *" }
   feature: { enabled: false, schedule: "workflow_dispatch" }
+  combined: { enabled: true, schedule: "0 6 * * *" }
+  with-var: { enabled: true, schedule: "0 6 * * *", var: "explicit" }
   skill-repair: { enabled: false, schedule: "reactive" }
   fixer: { enabled: true, schedule: "reactive" }
   broken-a: { enabled: true, schedule: "0 3 * * *" }
@@ -106,6 +108,10 @@ skills:
   bad-cron: { enabled: true, schedule: "@daily" }
 
 reactive:
+  combined:
+    trigger: { on: broken-a, when: "consecutive_failures >= 3" }
+  with-var:
+    trigger: { on: broken-b, when: "consecutive_failures >= 3" }
   skill-repair:
     trigger:
       - { on: "*", when: "consecutive_failures >= 3" }
@@ -191,6 +197,12 @@ dispatched "workflow run chain-runner.yml -f chain=morning" && ok "scheduled cha
 grep -q 'chain=dev-loop' "$TMP/gh.log" && bad "commented schedule leaked into dev-loop" || ok "dev-loop (workflow_dispatch) not dispatched"
 grep -q 'skill=digest' "$TMP/gh.log" && bad "chain-covered digest also dispatched standalone" || ok "chain-covered skill not dispatched standalone"
 dispatched "workflow run $WFN -f skill=solo -f trigger=cron" && ok "solo dispatched (commented chain does not cover it)" || bad "solo not dispatched"
+# A cron slot and a matching trigger belong to the same dispatch queue.
+for handler in combined with-var; do
+  [ "$(grep -c "skill=$handler " "$TMP/gh.log")" = 1 ] && ok "$handler queued once" || bad "$handler double dispatch: $(grep "skill=$handler " "$TMP/gh.log")"
+done
+dispatched "workflow run $WFN -f skill=combined -f var=broken-a -f trigger=cron" && ok "combined source passed" || bad "source missing"
+dispatched "workflow run $WFN -f skill=with-var -f var=explicit -f trigger=cron" && ok "explicit var kept" || bad "explicit var lost"
 SOLO_AT=$(grep -nxF "workflow run $WFN -f skill=solo -f trigger=cron" "$TMP/gh.log" | cut -d: -f1)
 AFTER_AT=$(grep -nxF "workflow run $WFN -f skill=after-solo -f trigger=cron" "$TMP/gh.log" | cut -d: -f1)
 [ -n "$SOLO_AT" ] && [ -n "$AFTER_AT" ] && [ "$SOLO_AT" -lt "$AFTER_AT" ] \
@@ -223,6 +235,7 @@ grep -q '^::warning::skill bad-cron has an invalid schedule' "$TMP/tick.out" \
 
 STATE="$(git -C "$TMP/origin.git" show main:memory/cron-state.json)"
 NOW=2026-07-07T06:05:00Z
+[ "$(jq -r '.combined.reactive_sources."broken-a"' <<< "$STATE")" = "$NOW" ] && ok "combined source recorded" || bad "source stamp lost"
 [ "$(jq -r '.other.last_status' <<< "$STATE")" = "success" ] && ok "retry kept upstream's concurrent change" || bad "upstream change lost: $STATE"
 [ "$(jq -r '.digest.last_dispatch' <<< "$STATE")" = "$NOW" ] && ok "covered skill stamped (and survived the race)" || bad "digest not stamped: $(jq -c .digest <<< "$STATE")"
 [ "$(jq -r '."chain:morning".last_dispatch' <<< "$STATE")" = "$NOW" ] && ok "chain:morning stamp survived the race" || bad "chain stamp lost"
@@ -234,7 +247,7 @@ NOW=2026-07-07T06:05:00Z
 # --- tick 2: five minutes later, nothing is owed --------------------------------
 git -C "$TMP/work" pull -q origin main 2>/dev/null
 if run_tick 2026-07-07T06:10:00Z; then ok "tick 2 exits 0"; else bad "tick 2 failed: $(tail -5 "$TMP/tick.out")"; fi
-grep -qE 'skill=(digest|solo)|chain=morning' "$TMP/gh.log" && bad "tick 2 re-dispatched: $(cat "$TMP/gh.log")" || ok "tick 2 dispatches nothing already paid"
+grep -qE 'skill=(digest|solo|combined|with-var)|chain=morning' "$TMP/gh.log" && bad "tick 2 re-dispatched: $(cat "$TMP/gh.log")" || ok "tick 2 dispatches nothing already paid"
 
 # --- tick 3: breaker off, a long failure streak is not retried every 30 min ------
 # broken-a/b and weekly-down are 3+ failures deep and past the 30-min mark, but

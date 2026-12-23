@@ -449,7 +449,13 @@ jobs:
           # cooldown) can't monopolize the handler while others never get a turn.
           # Matches skill-repair's 24h cooldown; tune here.
           REACTIVE_SOURCE_COOLDOWN_MIN=1440
-          declare -A REACTIVE_SOURCE
+          # A handler can also owe a cron slot. Keep its existing position
+          # (including dependency ordering) and attach the reactive source
+          # to the same dispatch instead of queuing an identical run twice.
+          declare -A REACTIVE_SOURCE ALREADY_QUEUED
+          for SKILL in "${ORDERED[@]}"; do
+            ALREADY_QUEUED["$SKILL"]=1
+          done
           # Check reactive triggers against cron state
           for RSKILL in "${!REACTIVE_TRIGGERS[@]}"; do
             # A handler switched off in its own skills: entry stays off.
@@ -506,7 +512,9 @@ jobs:
                 LAST_DISPATCH_EPOCH=$(date -u -d "$LAST_DISPATCH" +%s 2>/dev/null || echo 0)
                 MINUTES_SINCE=$(( (NOW_EPOCH - LAST_DISPATCH_EPOCH) / 60 ))
                 if [ "$MINUTES_SINCE" -ge 90 ]; then
-                  ORDERED+=("$RSKILL")
+                  if [ -z "${ALREADY_QUEUED[$RSKILL]:-}" ]; then
+                    ORDERED+=("$RSKILL")
+                  fi
                   REACTIVE_SOURCE["$RSKILL"]="$MATCHED_SOURCE"
                   # Hand the handler the skill that tripped it, so a reactive handler
                   # (e.g. skill-repair on `on: "*"`) knows WHICH skill to act on. Only
