@@ -497,6 +497,15 @@ function validateSchedule(sched) {
   for (let f = 0; f < 5; f++) {
     const [name, lo, hi] = CRON_FIELDS[f];
     let field = fields[f].toUpperCase();
+    // Check the boundaries before name expansion. JAN0 would otherwise
+    // become 10, SUNMON would become 01 and */MON would become */1.
+    if (f === 3 || f === 4) {
+      for (const el of field.split(',')) {
+        if (!/^(?:\*|(?:\d+|[A-Z]{3})(?:-(?:\d+|[A-Z]{3}))?)(?:\/\d+)?$/.test(el)) {
+          return 'bad ' + name + ' element "' + el + '"';
+        }
+      }
+    }
     if (f === 3) MONTH_NAMES.forEach((n, i) => { field = field.split(n).join(String(i + 1)); });
     if (f === 4) field = dowToNumbers(field);
     for (const el of field.split(',')) {
