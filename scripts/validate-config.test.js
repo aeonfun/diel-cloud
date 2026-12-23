@@ -375,6 +375,25 @@ chains:
   assert.match(errors[0], /"absent".*has no schedule/);
 });
 
+test('a list on the next line and a single name count as parallel steps', () => {
+  const lines = `skills:
+  first: { enabled: true }
+  second: { enabled: true }
+  third: { enabled: true }
+  fourth: { enabled: true }
+  input: { enabled: true }
+chains:
+  morning:
+    steps:
+      - parallel:
+          [first, second]
+      - parallel: third
+      - { parallel: "fourth", consume: input }`.split('\n');
+  const errors = analyzeSkillKeys(lines);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /"input".*has no schedule/);
+});
+
 test('the validator checks multiline consumed inputs and reports their own line', () => {
   const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vc-refs-'));
   try {

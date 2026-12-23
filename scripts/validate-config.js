@@ -301,6 +301,9 @@ function collectChainRefs(lines) {
     if (list && list.flow) {
       readList(line, list.key);
       if (list) continue;
+    } else if (list && line.trimStart().startsWith('[') && line.search(/\S/) > list.indent) {
+      readList(line.trimStart().slice(1), list.key); // `parallel:` with [a, b] on the next line
+      if (list) continue;
     } else if (list) {
       const item = line.match(/^(\s*)-\s+(.+)$/);
       if (item && item[1].length >= list.indent && !item[2].includes(':')) {
@@ -322,6 +325,10 @@ function collectChainRefs(lines) {
         readList(rest.slice(1), key[1]);
       } else if (!rest) {
         list = { key: key[1], indent: line.lastIndexOf(key[1], pos) };
+      } else {
+        // chain-runner.yml reads a single name as a one-item list.
+        const one = rest.match(/^(["']?)([a-zA-Z0-9_-]+)\1\s*(?:[,}]|$)/);
+        if (one && one[2] !== 'null') push(one[2], key[1]);
       }
     });
   }
