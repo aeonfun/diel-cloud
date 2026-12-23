@@ -181,6 +181,30 @@ test('collectReactiveRefs: checks every rule on a line and unquoted block condit
     [[2, true], [2, false], [6, false], [7, false]]);
 });
 
+test('collectReactiveRefs: reads a value written below its key', () => {
+  const r = collectReactiveRefs(reactiveBlock(
+`  fixer:
+    trigger:
+      - on: >-
+          first
+        when: >-
+          consecutive_failures
+          >= 3
+      - when:
+          "last_status = failed"
+        on: second
+      - on: third
+        when: | # unsupported
+          success_rate < 0.5
+          and last_status = failed
+      - on: fourth
+        when:`));
+  assert.deepEqual(r.sources.map((s) => s.name), ['first', 'second', 'third', 'fourth']);
+  assert.deepEqual(r.conditions.map((c) => c.when),
+    ['consecutive_failures >= 3', 'last_status = failed', 'success_rate < 0.5 and last_status = failed', '']);
+  assert.deepEqual(r.conditions.map((c) => validateWhen(c.when)), [true, true, false, false]);
+});
+
 test('validateWhen: success_rate is a fraction', () => {
   for (const value of ['0', '0.01', '1', '1.000']) assert.equal(validateWhen('success_rate >= ' + value), true);
   for (const value of ['80', '1.001', '0.1.2', '00.2']) assert.equal(validateWhen('success_rate < ' + value), false);

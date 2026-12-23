@@ -353,6 +353,19 @@ function validateWhen(when) {
     || /^success_rate\s*(<=|>=|<|>)\s*(0(\.[0-9]+)?|1(\.0+)?)$/.test(w);
 }
 
+// Pure: a block-form value written below its key (`when: >-` or a bare `when:`),
+// from the lines after `start` that are indented deeper than the key, joined with
+// spaces as the scheduler reads it.
+function readFoldedValue(lines, start, indent) {
+  const parts = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.trim()) continue;
+    if (line.search(/\S/) <= indent) break;
+    parts.push(line.trim());
+  }
+  return parts.join(' ');
+}
+
 // Pure: returns { targets, sources, conditions }, each an array of {name/when, lineNum}.
 // Skips comment lines so the documented (commented-out) example doesn't register.
 function collectReactiveRefs(lines) {
@@ -374,7 +387,10 @@ function collectReactiveRefs(lines) {
       const key = line.slice(0, pos).match(/(?:^\s*(?:-\s+)?|[{,]\s*)(on|when)\s*$/);
       if (!key) return;
       const value = line.slice(pos + 1).trimStart().match(/^(?:"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,}\]]*)/);
-      const scalar = unquote(value[0]);
+      let scalar = unquote(value[0]);
+      if (/^\s*(-\s+)?(on|when)\s*:\s*([>|][-+0-9]*)?$/.test(line)) {
+        scalar = unquote(readFoldedValue(lines, i, pos - key[1].length));
+      }
       if (key[1] === 'on') sources.push({ name: scalar, lineNum: i + 1 });
       else conditions.push({ when: scalar, lineNum: i + 1 });
     });
