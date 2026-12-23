@@ -90,6 +90,8 @@ skills:
   cycle-a: { enabled: true, schedule: "0 6 * * *" }
   cycle-b: { enabled: true, schedule: "0 6 * * *" }
   not-due: { enabled: true, schedule: "workflow_dispatch" }
+  card-post: { enabled: true, schedule: "0 6 * * *" }
+  weekly-aeoncard: { enabled: true, schedule: "0 6 * * *" }
   digest: { enabled: true, schedule: "0 6 * * *" }
   after-solo: { enabled: true, schedule: "0 6 * * *" }
   solo: { enabled: true, schedule: "0 6 * * *" }
@@ -130,7 +132,10 @@ channels:
   jsonrender:
     enabled: true
 EOF
-mkdir -p skills/{final-report,cycle-a,cycle-b}
+mkdir -p skills/{final-report,cycle-a,cycle-b,card-post,weekly-card}
+# The config still uses the old key of a renamed skill; depends_on has the new name.
+printf -- '---\nname: weekly-card\n---\n' > skills/weekly-card/SKILL.md
+printf -- '---\ndepends_on: [weekly-card]\n---\n' > skills/card-post/SKILL.md
 printf -- '---\ndepends_on: ["after-solo", not-due]\n---\n' > skills/final-report/SKILL.md
 printf -- '---\ndepends_on: [cycle-b]\n---\n' > skills/cycle-a/SKILL.md
 printf -- '---\ndepends_on: [cycle-a]\n---\n' > skills/cycle-b/SKILL.md
@@ -194,6 +199,10 @@ AFTER_AT=$(grep -nxF "workflow run $WFN -f skill=after-solo -f trigger=cron" "$T
 FINAL_AT=$(grep -nxF "workflow run $WFN -f skill=final-report -f trigger=cron" "$TMP/gh.log" | cut -d: -f1)
 [ -n "$FINAL_AT" ] && [ -n "$AFTER_AT" ] && [ "$AFTER_AT" -lt "$FINAL_AT" ] \
   && ok "nested dependency dispatched before final report" || bad "wrong nested order: $(cat "$TMP/gh.log")"
+CARD_AT=$(grep -nxF "workflow run $WFN -f skill=weekly-aeoncard -f trigger=cron" "$TMP/gh.log" | cut -d: -f1)
+POST_AT=$(grep -nxF "workflow run $WFN -f skill=card-post -f trigger=cron" "$TMP/gh.log" | cut -d: -f1)
+[ -n "$CARD_AT" ] && [ -n "$POST_AT" ] && [ "$CARD_AT" -lt "$POST_AT" ] \
+  && ok "depends_on by new name waits for the old config key" || bad "old key not ordered first: $(cat "$TMP/gh.log")"
 grep -q 'skill=not-due ' "$TMP/gh.log" && bad "dependency forced an unscheduled run" || ok "dependencies never add runs"
 grep -q '::warning::.*cycle-a.*cycle-b' "$TMP/tick.out" && ok "cycle reported" || bad "missing cycle warning"
 for cyclic in cycle-a cycle-b; do
