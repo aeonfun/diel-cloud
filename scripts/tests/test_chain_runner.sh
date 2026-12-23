@@ -258,6 +258,47 @@ YAML
 [ "$?" -ne 0 ] && grep -q 'hit its dispatch budget' "$CHAIN_DIR/out" && [ "$(cut -f1 "$CHAIN_DIR/dispatches")" = good ] \
   && ok || no "dispatch budget lost: $(cat "$CHAIN_DIR/out")"
 
+# Loose spellings that are still clear keep the chain running; a mistyped
+# on_error means fail-fast. A consuming step commits its context file.
+git -C "$CHAIN_DIR" init -q
+git -C "$CHAIN_DIR" config user.name t; git -C "$CHAIN_DIR" config user.email t@example.com
+run_fixture <<'YAML'
+chains:
+  t:
+    on_error: stop
+    max_dispatches: lots
+    steps:
+      - { skill: good, var: 42, consume: review }
+      - { skill: other, var: , consume: }
+      - parallel: third
+      - skill: broken
+      - skill: never
+YAML
+[ "$(cut -f1,3 "$CHAIN_DIR/dispatches")" = $'good\t42\nother\t\nthird\t' ] && grep -q "unknown on_error 'stop'" "$CHAIN_DIR/out" \
+  && grep -q "invalid max_dispatches 'lots'" "$CHAIN_DIR/out" && grep -qx '### review' "$CHAIN_DIR/output/.chains/.chain-context-good.md" \
+  && ok || no "loose settings stopped or misrouted the chain: $(cat "$CHAIN_DIR/out")"
+
+run_fixture <<'YAML'
+chains:
+  t:
+    steps:
+      - skill: good
+      - { skill: other, var: [a] }
+YAML
+[ "$?" -ne 0 ] && [ ! -s "$CHAIN_DIR/dispatches" ] && grep -q '::error::.*step 2: ' "$CHAIN_DIR/out" \
+  && ok || no "invalid step not named: $(cat "$CHAIN_DIR/out")"
+
+# A custom runner image may carry another yq (or none).
+printf '#!/usr/bin/env bash\necho "yq 3.4.3"\n' > "$CHAIN_DIR/bin/yq"
+chmod +x "$CHAIN_DIR/bin/yq"
+run_fixture <<'YAML'
+chains:
+  t: { steps: [{ skill: good }] }
+YAML
+[ "$?" -ne 0 ] && [ ! -s "$CHAIN_DIR/dispatches" ] && grep -q '::error::yq .*required' "$CHAIN_DIR/out" \
+  && ok || no "wrong yq not reported: $(cat "$CHAIN_DIR/out")"
+rm "$CHAIN_DIR/bin/yq"
+
 # wait_for_runs must outlast one runner workflow run, and the chain job must outlast
 # that wait, or a long-but-healthy skill is reported as a chain failure.
 skill_min=$(awk '/^  run:$/{f=1} f && /^    timeout-minutes:/{print $2; exit}' "$RUNNER_WORKFLOW")

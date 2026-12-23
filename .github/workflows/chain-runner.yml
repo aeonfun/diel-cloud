@@ -235,30 +235,60 @@ jobs:
             echo "$ctx_file"
           }
 
+          # This job can run on a custom DIELCLOUD_RUNNER image without yq.
+          if ! command -v yq >/dev/null 2>&1 || ! grep -q mikefarah <<< "$(yq --version 2>&1)"; then
+            echo "::error::yq (github.com/mikefarah/yq v4) is required on the chain runner"
+            exit 1
+          fi
+
           # Decode the selected chain once, before dispatching anything. A step's
           # when/consume/var can be on different lines from its skill.
           DEFINITION=$(CHAIN="$CHAIN" yq -o=json -I=0 'explode(.) | .chains[strenv(CHAIN)]' "$CONFIG_FILE")
-          if ! jq -e '
+          # Loose but unambiguous spellings are normalized, not rejected: one skill
+          # name for a list, a number or true/false for var, a key left empty.
+          DEFINITION=$(jq -c '
+            def list: if type == "string" then [.] else . end;
+            if type == "object" and (.steps | type == "array") then
+              .steps |= map(if type == "object" then
+                (if has("parallel") then .parallel |= list else . end)
+                | (if has("consume") then .consume |= (. // [] | list) else . end)
+                | (if .var | type == "number" or type == "boolean" then .var |= tostring else . end)
+                | (if .var == null then del(.var) else . end)
+              else . end)
+            else . end
+          ' <<< "$DEFINITION")
+          if ! jq -e 'type == "object" and (.steps | type == "array" and length > 0)' <<< "$DEFINITION" >/dev/null; then
+            echo "::error::Chain '$CHAIN' is missing or has no steps in $CONFIG_FILE"
+            exit 1
+          fi
+          BAD_STEPS=$(jq -r '
             def name: type == "string" and test("^[a-zA-Z0-9_-]+$");
             def names: type == "array" and all(.[]; name);
             def step:
-              (if has("parallel") then
+              type == "object"
+              and (if has("parallel") then
                  (has("skill") | not) and (.parallel | names and length > 0)
                else (.skill | name) end)
               and (if has("consume") then (.consume | names) else true end)
               and (if has("when") then (.when | type == "string" and test("[^[:space:]]")) else true end)
               and (if has("var") then (.var | type == "string") else true end);
-            .steps | type == "array" and length > 0 and all(.[]; step)
-          ' <<< "$DEFINITION" >/dev/null; then
-            echo "::error::Chain '$CHAIN' is missing or has invalid steps in $CONFIG_FILE"
+            .steps | to_entries | map(select(.value | step | not) | "step \(.key + 1): \(.value | tojson)") | join("; ")
+          ' <<< "$DEFINITION")
+          if [ -n "$BAD_STEPS" ]; then
+            echo "::error::Chain '$CHAIN' has invalid steps in $CONFIG_FILE: $BAD_STEPS"
             exit 1
           fi
 
           ON_ERROR=$(jq -r '.on_error // "fail-fast"' <<< "$DEFINITION")
           MAX_DISPATCHES=$(jq -r '.max_dispatches // 10' <<< "$DEFINITION")
-          if [[ ! "$MAX_DISPATCHES" =~ ^[0-9]+$ || ! "$ON_ERROR" =~ ^(continue|fail-fast)$ ]]; then
-            echo "::error::Invalid max_dispatches or on_error for chain '$CHAIN'"
-            exit 1
+          # A mistyped setting falls back to its (stricter) default.
+          if [[ ! "$ON_ERROR" =~ ^(continue|fail-fast)$ ]]; then
+            echo "::warning::Chain '$CHAIN' has an unknown on_error '$ON_ERROR' (fail-fast | continue); using fail-fast"
+            ON_ERROR=fail-fast
+          fi
+          if [[ ! "$MAX_DISPATCHES" =~ ^[0-9]+$ ]]; then
+            echo "::warning::Chain '$CHAIN' has an invalid max_dispatches '$MAX_DISPATCHES'; using 10"
+            MAX_DISPATCHES=10
           fi
           DISPATCH_COUNT=0
           echo "Error mode: $ON_ERROR"
