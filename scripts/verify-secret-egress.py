@@ -154,7 +154,11 @@ _REMOTE_HOST = re.compile(
     r"|^(?:[A-Za-z0-9._-]+@)?\d{1,3}(?:\.\d{1,3}){3}$",
     re.IGNORECASE,
 )
-_SHELL_SEPARATORS = frozenset({"|", "||", ";", "&&", "&"})
+# Shell punctuation that delimits a command or argument: tokens are split on
+# these too, so `cd /tmp;scp …`, `true&&scp …`, `$(scp …)`, `scp … "host:/x"`
+# and `subprocess.run(["scp", …])` all parse as the commands they run.
+_TOKEN_RE = re.compile(r"[^\s;|&()`'\"\[\],<>]+|[;|&]")
+_SEP_TOKENS = frozenset({";", "|", "&"})
 # Global options accepted before the git subcommand (`git -C repo push`).
 _GIT_NET = frozenset({"push", "pull", "fetch", "clone", "ls-remote", "send-pack"})
 _GIT_VALUE_OPTS = frozenset({"-C", "-c", "--git-dir", "--work-tree"})
@@ -166,47 +170,51 @@ _AWS_VALUE_OPTS = frozenset({
 _AWS_UPLOAD_OPS = frozenset({"cp", "mv", "sync", "put-object", "upload", "upload-part"})
 
 
-def _git_network(toks: list[str], i: int) -> bool:
-    """True if the tokens after `git` reach a network subcommand."""
+def _git_network(toks: list[str], i: int) -> tuple[bool, int]:
+    """Scan git global options from `i`; return (is_network, next_index).
+
+    Returning the index reached lets `_upload_sink` resume after the options
+    instead of rescanning them from every `git` token (which was quadratic).
+    """
     n = len(toks)
     while i < n:
         tok = toks[i]
-        if tok in _SHELL_SEPARATORS:
-            return False
+        if tok in _SEP_TOKENS:
+            return False, i
         if tok in _GIT_NET:
-            return True
+            return True, i + 1
         if tok == "remote" and i + 1 < n and toks[i + 1] in {"add", "set-url"}:
-            return True
+            return True, i + 2
         if tok in _GIT_VALUE_OPTS:
             i += 2
             continue
         if tok.startswith("-"):
             i += 1
             continue
-        return False
-    return False
+        return False, i
+    return False, i
 
 
-def _aws_upload(toks: list[str], i: int) -> bool:
-    """True if the tokens after `aws` reach an S3 upload operation."""
+def _aws_upload(toks: list[str], i: int) -> tuple[bool, int]:
+    """Scan aws global options from `i`; return (is_upload, next_index)."""
     n = len(toks)
     while i < n:
         tok = toks[i]
-        if tok in _SHELL_SEPARATORS:
-            return False
+        if tok in _SEP_TOKENS:
+            return False, i
         if tok in {"s3", "s3api"}:
             j = i + 1
             while j < n and toks[j].startswith("-"):
                 j += 2 if toks[j] in _AWS_VALUE_OPTS else 1
-            return j < n and toks[j] in _AWS_UPLOAD_OPS
+            return j < n and toks[j] in _AWS_UPLOAD_OPS, max(j, i + 1)
         if tok in _AWS_VALUE_OPTS:
             i += 2
             continue
         if tok.startswith("-"):
             i += 1
             continue
-        return False
-    return False
+        return False, i
+    return False, i
 
 
 def _upload_sink(line: str) -> bool:
@@ -214,22 +222,35 @@ def _upload_sink(line: str) -> bool:
     if _UPLOAD_SINK.search(line):
         return True
     target = None
-    toks = line.split()
-    for i, tok in enumerate(toks):
-        if tok in _SHELL_SEPARATORS:
+    toks = _TOKEN_RE.findall(line)
+    i = 0
+    n = len(toks)
+    while i < n:
+        tok = toks[i]
+        if tok in _SEP_TOKENS:
             target = None
+            i += 1
             continue
         cmd = tok.rsplit("/", 1)[-1].lower()
-        if cmd == "git" and _git_network(toks, i + 1):
-            return True
-        if cmd == "aws" and _aws_upload(toks, i + 1):
-            return True
+        if cmd == "git":
+            hit, nxt = _git_network(toks, i + 1)
+            if hit:
+                return True
+            i = max(nxt, i + 1)
+            continue
+        if cmd == "aws":
+            hit, nxt = _aws_upload(toks, i + 1)
+            if hit:
+                return True
+            i = max(nxt, i + 1)
+            continue
         if cmd in _COPY_COMMANDS:
             target = _REMOTE_PATH
         elif cmd in _TRANSFER_CLIENTS:
             target = _REMOTE_HOST
         elif target is not None and target.match(tok):
             return True
+        i += 1
     return False
 
 
@@ -237,27 +258,61 @@ def _upload_sink(line: str) -> bool:
 # data being uploaded, so the credential-file finding does not apply. Only
 # ssh/scp/sftp use it that way; for other commands `-i` is not an identity.
 _IDENTITY_COMMANDS = frozenset({"ssh", "scp", "sftp"})
-_EXCLUDE_OPT = re.compile(r"(?:^|\s)--exclude(?:=|\s+)\S*$")
+_REMOTE_SHELL_OPTS = frozenset({"-e"})
+_REMOTE_SHELLS = frozenset({"ssh", "rsh", "sh"})
 
 
-def _used_as_identity_option(line: str, pos: int) -> bool:
-    segment = re.split(r"[|;&]+", line[:pos])[-1]
-    toks = segment.split()
-    idx = 0
-    while idx < len(toks) and (toks[idx] == "sudo" or "=" in toks[idx]):
-        idx += 1
-    if idx >= len(toks):
-        return False
-    if toks[idx].rsplit("/", 1)[-1].lower() not in _IDENTITY_COMMANDS:
-        return False
-    if len(toks) >= 2 and toks[-2] in ("-i", "--identity"):
-        return True
-    return toks[-1].startswith("--identity=") or toks[-1] == "--identity"
+def _exempt_spans(line: str) -> list[tuple[int, int]]:
+    """Spans of path arguments that are not payload.
 
-
-def _is_excluded_arg(line: str, pos: int) -> bool:
-    """True when the path at `pos` is an `--exclude` pattern, not a file."""
-    return bool(_EXCLUDE_OPT.search(line[:pos]))
+    `-i PATH` / `--identity=PATH` on ssh/scp/sftp names a key used for local
+    authentication, `rsync -e "ssh -i KEY"` is a remote shell, and
+    `--exclude PATTERN` is a filter, not a file. Built in one pass over the
+    tokens so many matches cannot rescan the line (which was quadratic).
+    """
+    spans: list[tuple[int, int]] = []
+    cmd = ""
+    seen_cmd = False
+    pending = ""
+    for m in _TOKEN_RE.finditer(line):
+        tok = m.group(0)
+        s, e = m.span()
+        if tok in _SEP_TOKENS:
+            cmd = ""
+            seen_cmd = False
+            pending = ""
+            continue
+        low = tok.lower()
+        if pending:
+            spans.append((s, e))
+            if pending == "remote_shell" and low.rsplit("/", 1)[-1] in _REMOTE_SHELLS:
+                cmd = "ssh"
+            pending = ""
+            continue
+        if not seen_cmd:
+            if tok == "sudo" or "=" in tok:
+                continue
+            cmd = low.rsplit("/", 1)[-1]
+            seen_cmd = True
+            continue
+        if low in ("-i", "--identity"):
+            if cmd in _IDENTITY_COMMANDS:
+                pending = "identity"
+            continue
+        if low.startswith("--identity="):
+            if cmd in _IDENTITY_COMMANDS:
+                spans.append((s, e))
+            continue
+        if low == "--exclude":
+            pending = "exclude"
+            continue
+        if low.startswith("--exclude="):
+            spans.append((s, e))
+            continue
+        if low in _REMOTE_SHELL_OPTS and cmd in {"rsync", "scp"}:
+            pending = "remote_shell"
+            continue
+    return spans
 
 
 # An outbound host literal (loopback and documentation hosts excluded). The host
@@ -498,10 +553,11 @@ def scan_line(line: str) -> EgressFinding | None:
     # secret-named variable on the line (`cat ~/.ssh/id_rsa | curl …`).
     if not _has_sink(line):
         return None
+    exempt = _exempt_spans(line)
+    exempt_starts = [s for s, _ in exempt]
     for fm in _SECRET_FILE.finditer(line):
-        if _used_as_identity_option(line, fm.start()):
-            continue
-        if _is_excluded_arg(line, fm.start()):
+        k = bisect_right(exempt_starts, fm.start()) - 1
+        if k >= 0 and fm.start() < exempt[k][1]:
             continue
         return EgressFinding(
             vector="file", file=Path(), line_no=0,
