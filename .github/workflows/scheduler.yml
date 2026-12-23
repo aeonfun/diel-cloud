@@ -314,10 +314,11 @@ jobs:
           fi
 
           # --- Parse depends_on from SKILL.md frontmatter ---
-          declare -A SKILL_DEPS
+          declare -A SKILL_DEPS SKILL_RUNS
           for SKILL in "${MATCHED[@]}"; do
             # An old key reads the renamed skill's SKILL.md once it exists.
-            SKILL_FILE="skills/$(dielcloud_skill_name "$SKILL" .)/SKILL.md"
+            SKILL_RUNS["$SKILL"]=$(dielcloud_skill_name "$SKILL" .)
+            SKILL_FILE="skills/${SKILL_RUNS[$SKILL]}/SKILL.md"
             if [ -f "$SKILL_FILE" ]; then
               # depends_on may be inline (`[a, b]`) or block (`- a` lines), top-level
               # or nested under `metadata:` (Agent Skills spec form). Emit comma-joined.
@@ -343,16 +344,39 @@ jobs:
           done
 
           # --- Order dispatches: dependencies first, then dependents ---
-          DEPS_FIRST=()
-          DEPS_LAST=()
-          for SKILL in "${MATCHED[@]}"; do
-            if [ -n "${SKILL_DEPS[$SKILL]:-}" ]; then
-              DEPS_LAST+=("$SKILL")
-            else
-              DEPS_FIRST+=("$SKILL")
+          # Two buckets only work for one level. Drain ready skills in
+          # config order, considering only dependencies due this tick. Names are
+          # compared as the skill that runs, so an old config key and a new
+          # depends_on name (or the reverse) still match.
+          declare -A PENDING
+          for SKILL in "${MATCHED[@]}"; do PENDING["${SKILL_RUNS[$SKILL]}"]=1; done
+          ORDERED=()
+          REMAINING=("${MATCHED[@]}")
+          while [ "${#REMAINING[@]}" -gt 0 ]; do
+            BLOCKED=()
+            READY=()
+            for SKILL in "${REMAINING[@]}"; do
+              IFS=, read -ra DEPS <<< "${SKILL_DEPS[$SKILL]:-}"
+              for DEP in "${DEPS[@]}"; do
+                # Quoted names are valid in both block and inline YAML.
+                DEP=${DEP//\"/}
+                DEP=${DEP//\'/}
+                if [[ "$DEP" =~ ^[a-zA-Z0-9_-]+$ ]] && DEP=$(dielcloud_skill_name "$DEP" .) && [ -n "${PENDING[$DEP]:-}" ]; then
+                  BLOCKED+=("$SKILL")
+                  continue 2
+                fi
+              done
+              READY+=("$SKILL")
+            done
+            if [ "${#READY[@]}" -eq 0 ]; then
+              echo "::warning::Dependency cycle blocks ordering for ${BLOCKED[*]} — keeping config order"
+              ORDERED+=("${BLOCKED[@]}")
+              break
             fi
+            for SKILL in "${READY[@]}"; do PENDING["${SKILL_RUNS[$SKILL]}"]=""; done
+            ORDERED+=("${READY[@]}")
+            REMAINING=("${BLOCKED[@]}")
           done
-          ORDERED=("${DEPS_FIRST[@]}" "${DEPS_LAST[@]}")
 
           # --- Chains (parsed above with the skills) ---
           CHAIN_COVERED_SKILLS=()
