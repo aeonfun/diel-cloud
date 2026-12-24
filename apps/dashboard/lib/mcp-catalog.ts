@@ -223,6 +223,21 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
     // needed. Keyless limits: 30 requests a minute, 100 credits a day, 24 hours of
     // history; an operator who wants more adds a free key as an Authorization header.
   },
+  {
+    slug: 'healthvietnam',
+    name: 'Health Vietnam',
+    url: 'https://healthvietnam.com/mcp',
+    logo: 'https://avatars.githubusercontent.com/u/361448558?v=4',
+    description:
+      'Health Vietnam - evidence-based clinical guides, knowledge graphs, 60 validated clinical calculators (via run_clinical_calculator), 52 specialty quizzes, and 134,700+ Vietnamese medical facilities. 12 read-only tools, no API key or OAuth required; educational reference only (Zero-PHI).',
+    // Public streamable HTTP, no auth (probed live 2026-12-24 via node/undici and
+    // DielCloud-MCP/1.0 UA: initialize returns protocolVersion 2025-03-26 and
+    // serverInfo "healthvn-medical-mcp" 1.0.0; tools/list returns 12 tools, all
+    // annotated readOnlyHint: true, openWorldHint: false, idempotentHint: true).
+    // Note: WAF blocks bare scraper User-Agents like curl with HTTP 403 while
+    // standard MCP / Node fetch clients receive HTTP 200; server manifest is
+    // also published at https://healthvietnam.com/.well-known/mcp.json.
+  },
 ]
 
 export const MCP_BY_SLUG: Record<string, McpCatalogEntry> = Object.fromEntries(MCP_CATALOG.map(e => [e.slug, e]))
