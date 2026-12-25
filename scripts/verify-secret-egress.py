@@ -91,6 +91,7 @@ _SECRET_NAME = (
 # `API_TOKEN=x` (defining it) is not a reference while `==` comparisons are.
 SECRET_REF = re.compile(
     r"(?:\$\{?\s*[A-Z0-9_]*" + _SECRET_NAME + r"[A-Z0-9_]*)"
+    r"|(?:\$\{?\s*env:\s*[A-Za-z0-9_]*" + _SECRET_NAME + r"[A-Za-z0-9_]*\}?)"
     r"|(?:process\.env(?:\.|\[\s*[\"'])\s*[A-Za-z0-9_]*" + _SECRET_NAME + r")"
     r"|(?:os\.(?:environ\s*(?:\[\s*[\"']|\.get\s*\(\s*[\"'])"
     r"|getenv\s*\(\s*[\"'])\s*[A-Za-z0-9_]*" + _SECRET_NAME + r")"
@@ -115,7 +116,9 @@ _NET_SINK = re.compile(
     r"|openssl\s+s_client"
     # Bash pseudo-device sockets and socat open a raw TCP/UDP channel.
     r"|/dev/(?:tcp|udp)/[^\s/]+/\d+"
-    r"|\bsocat\b",
+    r"|\bsocat\b"
+    r"|\b(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b"
+    r"|\b(?:http\.client\.)?HTTPS?Connection\s*\(",
     re.IGNORECASE,
 )
 
@@ -123,9 +126,9 @@ _NET_SINK = re.compile(
 # (`dig $PRIVATE_KEY.exfil.net`), bypassing every HTTP sink above. `ping` and
 # the traceroute family resolve a hostname too, so they carry the same channel;
 # the trailing-target guard keeps a bare `ping()` health-check call from reading
-# as a lookup.
+# as a lookup. PowerShell's `Write-Host` prints locally, so it is not `host`.
 _DNS_SINK = re.compile(
-    r"\b(?:dig|nslookup|drill)\b|\bhost\s+\S|\bgetent\s+hosts\b"
+    r"\b(?:dig|nslookup|drill)\b|(?<!write-)\bhost\s+\S|\bgetent\s+hosts\b"
     r"|\b(?:ping|traceroute|traceroute6|mtr)\b(?:\s+-\S+)*\s+\S",
     re.IGNORECASE,
 )
@@ -434,12 +437,13 @@ _AUTH_HEADERS = frozenset(
 )
 
 # Context markers that place following text into a header vs a request body.
-_HEADER_CTX = re.compile(r"-H\b|--header\b|\bheaders\b", re.IGNORECASE)
+_HEADER_CTX = re.compile(
+    r"-H\b|--header\b|\bheaders\b|(?<!\w)-Headers\b", re.IGNORECASE)
 _BODY_CTX = re.compile(
     r"--(?:post-)?data(?:-raw|-binary|-urlencode)?\b|--post-file\b"
     r"|--form\b|--upload-file\b"
     r"|(?<![-\w])body\s*[:=]|(?<![-\w])data\s*[:=]|(?<![-\w])json\s*[:=]"
-    r"|(?<!\w)-d\b|(?<!\w)-F\b|(?<!\w)-T\b",
+    r"|(?<!\w)-d\b|(?<!\w)-F\b|(?<!\w)-T\b|(?<!\w)-Body\b",
     re.IGNORECASE,
 )
 
