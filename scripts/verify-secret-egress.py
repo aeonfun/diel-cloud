@@ -86,7 +86,8 @@ _SECRET_NAME = (
 )
 
 # A secret *reference*: $NAME / ${NAME}, process.env.NAME,
-# os.environ["NAME"] / os.getenv("NAME"), or a bare UPPER_SNAKE secret name. The
+# os.environ["NAME"] / os.getenv("NAME"), Go os.LookupEnv("NAME"), Rust
+# env::var("NAME"), or a bare UPPER_SNAKE secret name. The
 # bare-name branch ends with a lookahead that rejects assignment targets, so
 # `API_TOKEN=x` (defining it) is not a reference while `==` comparisons are.
 SECRET_REF = re.compile(
@@ -94,7 +95,8 @@ SECRET_REF = re.compile(
     r"|(?:\$\{?\s*env:\s*[A-Za-z0-9_]*" + _SECRET_NAME + r"[A-Za-z0-9_]*\}?)"
     r"|(?:process\.env(?:\.|\[\s*[\"'])\s*[A-Za-z0-9_]*" + _SECRET_NAME + r")"
     r"|(?:os\.(?:environ\s*(?:\[\s*[\"']|\.get\s*\(\s*[\"'])"
-    r"|getenv\s*\(\s*[\"'])\s*[A-Za-z0-9_]*" + _SECRET_NAME + r")"
+    r"|getenv\s*\(\s*[\"']|LookupEnv\s*\(\s*[\"'])\s*[A-Za-z0-9_]*" + _SECRET_NAME + r")"
+    r"|(?:(?:std::)?env::var(?:_os)?\s*\(\s*[\"']\s*[A-Za-z0-9_]*" + _SECRET_NAME + r")"
     r"|(?:\b[A-Z][A-Z0-9]*_(?:[A-Z0-9_]*_)?" + _SECRET_NAME + r"\b(?!\s*=(?!=)))",
     re.IGNORECASE,
 )
@@ -109,7 +111,10 @@ _NET_SINK = re.compile(
     r"|urlopen\s*\("
     r"|\b(?:nc|ncat|netcat|telnet)\b"
     r"|\bhttps?\.request\s*\("
-    r"|\bnet\.(?:connect|createConnection)\s*\("
+    r"|\bnet\.(?:connect|createConnection|Dial(?:Timeout)?)\s*\("
+    r"|\bhttp\.(?:Get|Post|PostForm|Head|NewRequest(?:WithContext)?)\s*\("
+    r"|\b(?:reqwest|ureq)::(?:get|post|put|patch|delete|Client)\b"
+    r"|\bTcpStream::connect\s*\("
     r"|new\s+WebSocket\s*\("
     r"|\bXMLHttpRequest\b"
     r"|\bsocket\.(?:connect|sendto|send(?:all)?)\s*\("
