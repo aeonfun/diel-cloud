@@ -11,6 +11,8 @@ from or pin to; the template keeps serving the latest `main` to new forks.
 
 ### Added
 
+- **Secret-egress: non-HTTP exfil sinks.** `scripts/verify-secret-egress.py` now also flags identity secrets and credential files sent through `scp`/`rsync`/`sftp`/`ftp` remote targets, git network commands with a secret in the remote URL, object-storage uploads (`aws s3`, `gsutil`/`gcloud storage`, `az storage blob upload`, `rclone`, `s3cmd`, `mc`), `gh gist create`, mail submission, raw socket channels (`/dev/tcp`, `/dev/udp`, `socat`), and commands embedded in shell punctuation or quoted strings (`cd /tmp;scp …`, `subprocess.run(["scp", …])`). Global options before the subcommand (`git -C repo push`, `aws --profile prod s3 cp`) are still recognized. A key used locally for authentication (`-i` / `--identity`, including `rsync -e "ssh -i KEY"`) and `--exclude` patterns are excluded, so `scp -i ~/.ssh/id_rsa …` stays quiet. (#1495)
+
 - **Secret-egress baseline.** `scripts/verify-secret-egress.py` gains `--baseline FILE`, `--update-baseline` and `--baselined`, mirroring the capability-claims baseline. A pack's `.egress-baseline.json` records accepted findings keyed by vector, file, secret ref and a hash of the full whitespace-collapsed line (not line number, so shifts stay valid, and not the 200-char display excerpt, so edits past column 200 also void the waiver); with a baseline, `--strict` fails only on new findings and `--baselined` lists what is waived. `validate-pack.sh` honors a `.egress-baseline.json` beside the manifest and prints each accepted finding.
 
 - **Secret-egress: PowerShell web cmdlets and Python `http.client` sinks.** The scanner now recognizes PowerShell `Invoke-WebRequest` / `Invoke-RestMethod` (and their `iwr` / `irm` aliases) as outbound sinks, and reads a PowerShell environment secret (`$env:PRIVATE_KEY`) as a secret reference so those lines are actually flagged. It also adds Python's stdlib `http.client.HTTPConnection` / `HTTPSConnection` to the sink set, plus PowerShell `-Body` / `-Headers` context markers so a secret there is classified as body/header egress.
@@ -22,6 +24,11 @@ from or pin to; the template keeps serving the latest `main` to new forks.
 ### Changed
 
 - **X skills read X only through xAI Grok `x_search`.** twitterapi.io shut down on 2026-12-19 (every call returns HTTP 410 `service_discontinued`). `fetch-tweets`, `mention-radar`, `reply-maker`, `shiplog` and `write-tweet` drop their twitterapi.io path; their Grok `x_search` path is now the only X source and `requires:` lists `XAI_API_KEY` instead of `TWITTER_API_KEY`. The same rules stay: only posts Grok actually returned, real permalinks, and a skip with the true reason on failure (WebSearch/WebFetch remain the last resort).
+
+- **Chain steps are read as YAML.** `chain-runner.yml` now honors `when:`, `consume:` and `var:` on their own
+  lines and block `parallel:` lists, which were silently ignored before; the same keys on a `parallel` step now
+  apply too. An invalid step stops the chain before anything is dispatched. A custom `DIELCLOUD_RUNNER` image
+  needs yq (mikefarah v4).
 
 ### Removed
 

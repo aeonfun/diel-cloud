@@ -3162,10 +3162,10 @@
       "files": [
         {
           "path": "SKILL.md",
-          "hash": "559dc0d4e8b99a6b80cc87d6d384c6052523fe578f49084ac37d0fc594d5d242"
+          "hash": "0066ae7fb57b44eb5ebc51f91ebb272cf44750810cb078f4b02e48170b222bbd"
         }
       ],
-      "contentHash": "sha256-c7111d31ac635e7cf7017acbbf51e52cc605880771af0f849c412b842cff06bf",
+      "contentHash": "sha256-1052d639e77f6f92e5ba518a5a3e178fd4aeb94864dab43697cacf1393828564",
       "discoveredFrom": "skills/shiplog/SKILL.md"
     },
     {
