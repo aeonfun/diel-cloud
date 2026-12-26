@@ -485,7 +485,9 @@ function collectSchedules(lines) {
   for (const header of ['skills', 'chains']) {
     for (const entry of collectEntries(lines, header)) {
       for (const { key, value, lineNum } of entry.keys) {
-        if (key === 'schedule') found.push({ schedule: value.trim(), lineNum });
+        if (key !== 'schedule') continue;
+        const schedule = value.trim();
+        if (schedule) found.push({ schedule, lineNum });
       }
     }
   }
@@ -595,19 +597,22 @@ function collectEntries(lines, header) {
   const entries = [];
   for (let r = 0; r < rows.length; r++) {
     const [i, raw] = rows[r];
-    const head = raw.match(/^ {2}("[^"]+"|'[^']+'|[A-Za-z0-9_.-]+):\s*(.*)$/);
+    const head = raw.match(/^( +)("[^"]+"|'[^']+'|[^ #:][^:]*):\s*(.*)$/);
     if (!head) continue;
-    const entry = { name: unquote(head[1]), lineNum: i + 1, keys: [] };
+    const entryIndent = head[1].length;
+    const entry = { name: unquote(head[2]), lineNum: i + 1, keys: [] };
     entries.push(entry);
 
-    const body = [{ text: stripYamlComment(head[2]).trim(), lineNum: i + 1 }];
+    // YAML anchors and tags can precede either a block or a flow map.
+    const inline = stripYamlComment(head[3]).trim().replace(/^(?:[&!]\S+(?:\s+|$))+/, '');
+    const body = [{ text: inline, lineNum: i + 1 }];
     let k = r + 1;
-    if (body[0].text === '') {
+    if (inline === '') {
       body.length = 0;
       for (; k < rows.length; k++) {
         const [j, l] = rows[k];
         if (/^\s*(#|$)/.test(l)) continue;
-        if (!/^ {3,}/.test(l)) break;
+        if (l.search(/\S/) <= entryIndent) break;
         body.push({ text: stripYamlComment(l).trimEnd(), lineNum: j + 1 });
       }
     }
@@ -623,6 +628,8 @@ function collectEntries(lines, header) {
       }
     }
 
+    // Nested keys and flow continuations aren't sibling entries.
+    r = k - 1;
     if (body[0].text.trim().startsWith('{')) {
       let joined = '';
       const starts = [];
