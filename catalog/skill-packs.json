@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updated": "2026-12-19",
+  "updated": "2026-12-27",
   "description": "Machine-readable registry of community skill packs installable via bin/install-skill-pack. Mirrors the human-readable table in README.md.",
   "packs": [
     {
@@ -427,6 +427,27 @@
       ],
       "secrets_required": [],
       "capabilities": [
+        "external_api",
+        "sends_notifications"
+      ]
+    },
+    {
+      "repo": "flopx-xyz/aeon-skills",
+      "name": "FLOPX Pack",
+      "description": "Open GPU rental prices for agents: a daily price note, a check of a quoted price, and the cheapest GPUs available right now for the number you need. Free, keyless, read-only.",
+      "author": "flopx-xyz",
+      "license": "MIT",
+      "homepage": "https://flopx.xyz",
+      "category": "research",
+      "trust_level": "community",
+      "skills": [
+        "gpu-price-note",
+        "gpu-price-check",
+        "gpu-route"
+      ],
+      "secrets_required": [],
+      "capabilities": [
+        "read_only",
         "external_api",
         "sends_notifications"
       ]
