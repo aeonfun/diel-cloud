@@ -229,7 +229,7 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
     url: 'https://mcp.mint.gg/mcp/library',
     logo: 'https://mcp.mint.gg/brand/mint_icon_mint.png',
     description:
-      'Mint - free CC0 3D models for web pages, games and scenes: more than 700 models by Poly Haven, Kenney, Quaternius and the Smithsonian, with maker, size, triangle count, preview picture and a direct GLB link. 2 read-only tools, no API key needed. Search words and model names are sent to Mint; Mint's privacy policy (https://docs.mint.gg/privacy) does not publish a fixed log retention period.',
+      'Mint - free CC0 3D models for web pages, games and scenes: more than 700 models by Poly Haven, Kenney, Quaternius and the Smithsonian, with maker, size, triangle count, preview picture and a direct GLB link. 2 read-only tools, no API key needed. Search words and model names are sent to Mint, which uses the words to answer and does not store them, and keeps usage counts for up to seven years (https://docs.mint.gg/privacy).',
     // Public streamable HTTP, no auth (probed live 2026-12-30: initialize returns
     // serverInfo "mint-free-3d-models", tools/list returns search_free_3d_models and
     // show_free_3d_model, both readOnlyHint). Mint's paid 3D generator is a separate
