@@ -430,6 +430,25 @@
         "external_api",
         "sends_notifications"
       ]
+    },
+    {
+      "repo": "getsayli/sayli",
+      "path": "aeon",
+      "name": "SAYLI Pack",
+      "description": "Find out which installed community skills leak your API keys. SAYLI runs them daily with fake keys in a separate job without secrets, records where each key goes, and notifies you only when a result changes. No API key.",
+      "author": "getsayli",
+      "license": "MIT",
+      "homepage": "https://getsayli.com",
+      "category": "dev",
+      "trust_level": "community",
+      "skills": [
+        "sayli-check"
+      ],
+      "secrets_required": [],
+      "capabilities": [
+        "external_api",
+        "sends_notifications"
+      ]
     }
   ]
 }
