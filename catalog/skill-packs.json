@@ -430,6 +430,28 @@
         "external_api",
         "sends_notifications"
       ]
+    },
+    {
+      "repo": "autonomodotfun/aeon-pack",
+      "name": "Autonomo Pack",
+      "description": "Paid on-chain checks for Robinhood Chain and Base through Autonomo's x402 APIs: new launches with a risk check, changes on the tokens and wallets you name, and one-shot checks of a token, wallet, transaction or website. 1 to 3 cents a call from your own wallet, with a limit of $1 a day when you use a wallet key. No account or API key.",
+      "author": "autonomodotfun",
+      "license": "MIT",
+      "homepage": "https://autonomo.fun",
+      "category": "crypto",
+      "trust_level": "community",
+      "skills": [
+        "autonomo-launch-watch",
+        "autonomo-token-watch",
+        "autonomo-wallet-digest",
+        "autonomo-check"
+      ],
+      "secrets_required": [],
+      "capabilities": [
+        "external_api",
+        "onchain_writes",
+        "sends_notifications"
+      ]
     }
   ]
 }
