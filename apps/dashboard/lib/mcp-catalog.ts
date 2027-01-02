@@ -223,6 +223,18 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
     // needed. Keyless limits: 30 requests a minute, 100 credits a day, 24 hours of
     // history; an operator who wants more adds a free key as an Authorization header.
   },
+  {
+    slug: 'mint',
+    name: 'Mint',
+    url: 'https://mcp.mint.gg/mcp/library',
+    logo: 'https://mcp.mint.gg/brand/mint_icon_mint.png',
+    description:
+      'Mint - free CC0 3D models for web pages, games and scenes: more than 700 models by Poly Haven, Kenney, Quaternius and the Smithsonian, with maker, size, triangle count, preview picture and a direct GLB link. 2 read-only tools, no API key needed. Search words and model names are sent to Mint, which uses the words to answer and does not store them, and keeps usage counts for up to seven years (https://docs.mint.gg/privacy).',
+    // Public streamable HTTP, no auth (probed live 2026-12-30: initialize returns
+    // serverInfo "mint-free-3d-models", tools/list returns search_free_3d_models and
+    // show_free_3d_model, both readOnlyHint). Mint's paid 3D generator is a separate
+    // OAuth server and is not part of this entry, so no deniedTools entry is needed.
+  },
 ]
 
 export const MCP_BY_SLUG: Record<string, McpCatalogEntry> = Object.fromEntries(MCP_CATALOG.map(e => [e.slug, e]))
